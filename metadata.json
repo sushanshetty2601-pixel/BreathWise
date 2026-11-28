@@ -1,0 +1,6 @@
+{
+  "name": "BreatheWise",
+  "description": "Atmospheric Intelligence & Air Quality Observatory — live air quality tracking, interactive station maps, and grounded AI guidance.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
