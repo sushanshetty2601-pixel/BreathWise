@@ -186,12 +186,14 @@ export default function App() {
   }, [initialState.hasSaved]);
 
   useEffect(() => {
+    let cancelled = false;
     const controller = new AbortController();
     setLoading(true);
     setFetchError(null);
 
     fetchAirQuality(location, controller.signal)
       .then((data) => {
+        if (cancelled) return;
         setBundle(data);
         setSelectedStationId(data.stations[0]?.id ?? null);
         // Update stored location timezone cleanly once resolved from upstream weather
@@ -200,11 +202,15 @@ export default function App() {
           data.location.timezone !== "auto" &&
           data.location.timezone !== location.timezone
         ) {
-          setLocation((prev) => ({ ...prev, timezone: data.location.timezone }));
+          setLocation((prev) => {
+            if (prev.timezone === data.location.timezone) return prev;
+            return { ...prev, timezone: data.location.timezone };
+          });
         }
         setLoading(false);
       })
       .catch(async (err) => {
+        if (cancelled) return;
         if ((err as Error).name === "AbortError") return;
         if (err instanceof ApiClientError) {
           let statuses = err.providerStatuses;
@@ -215,6 +221,7 @@ export default function App() {
               // ignore secondary status fetch failure
             }
           }
+          if (cancelled) return;
           setFetchError({
             kind: err.errorType,
             message: err.message,
@@ -232,14 +239,18 @@ export default function App() {
 
     fetchThermalMap(location, controller.signal)
       .then((thermal) => {
+        if (cancelled) return;
         setThermalMap(thermal);
       })
       .catch(() => {
         // Non-blocking: thermal map gracefully falls back to base map + verified stations
       });
 
-    return () => controller.abort();
-  }, [location.latitude, location.longitude, location.name, refreshNonce]);
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [location, refreshNonce]);
 
   const effectiveDataState: DataState = loading
     ? "loading"

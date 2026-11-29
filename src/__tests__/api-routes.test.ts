@@ -15,7 +15,7 @@ describe("Express API Security, Caching & Mocked Providers", () => {
     resetRateLimits();
     const app = createApp();
     await new Promise<void>((resolve) => {
-      server = app.listen(0, "127.0.0.1", () => resolve());
+      server = app.listen(0, () => resolve());
     });
     const addr = server.address() as AddressInfo;
     baseUrl = `http://127.0.0.1:${addr.port}`;
@@ -62,6 +62,10 @@ describe("Express API Security, Caching & Mocked Providers", () => {
     expect(health.headers.get("x-dns-prefetch-control")).toBe("off");
     expect(health.headers.get("x-permitted-cross-domain-policies")).toBe("none");
     expect(health.headers.get("referrer-policy")).toBe("strict-origin-when-cross-origin");
+    // CSP must include frame-ancestors 'none' to prevent clickjacking (P2 security fix)
+    expect(health.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+    // X-Frame-Options legacy fallback for browsers without CSP Level 3
+    expect(health.headers.get("x-frame-options")).toBe("DENY");
     expect(health.headers.get("content-security-policy")).toContain("default-src 'self'");
 
     const oversized = await originalFetch(`${baseUrl}/api/ai/ask`, {
@@ -262,8 +266,10 @@ describe("Express API Security, Caching & Mocked Providers", () => {
     expect(json.attributions.some((a) => a.provider.includes("Google Maps Air Quality"))).toBe(true);
   });
 
-  it("auto-detects approximate city from forwarded public IP and skips private IPs", async () => {
-    const localRes = await originalFetch(`${baseUrl}/api/locations/auto`);
+  it("auto-detects approximate city from verified proxy IP (TRUST_PROXY=1) and ignores forged X-Forwarded-For", async () => {
+    const localRes = await originalFetch(`${baseUrl}/api/locations/auto`, {
+      headers: { "X-Forwarded-For": "103.21.244.10" },
+    });
     expect(localRes.status).toBe(200);
     const localJson = (await localRes.json()) as { detected: boolean; reason?: string };
     expect(localJson.detected).toBe(false);
@@ -272,6 +278,8 @@ describe("Express API Security, Caching & Mocked Providers", () => {
     const mockFetch = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes("get.geojs.io")) {
+        expect(url).toContain("103.21.244.10");
+        expect(url).not.toContain("198.51.100.99");
         return new Response(
           JSON.stringify({
             city: "Mumbai",
@@ -290,18 +298,36 @@ describe("Express API Security, Caching & Mocked Providers", () => {
 
     globalThis.fetch = mockFetch as unknown as typeof fetch;
 
-    const pubRes = await originalFetch(`${baseUrl}/api/locations/auto`, {
-      headers: { "X-Forwarded-For": "103.21.244.10" },
+    const prevTrust = process.env.TRUST_PROXY;
+    process.env.TRUST_PROXY = "1";
+    const proxyApp = createApp();
+    let proxyServer!: Server;
+    await new Promise<void>((resolve) => {
+      proxyServer = proxyApp.listen(0, () => resolve());
     });
-    expect(pubRes.status).toBe(200);
-    const pubJson = (await pubRes.json()) as {
-      detected: boolean;
-      location: { name: string; countryCode: string; timezone: string } | null;
-    };
-    expect(pubJson.detected).toBe(true);
-    expect(pubJson.location?.name).toBe("Mumbai");
-    expect(pubJson.location?.countryCode).toBe("IN");
-    expect(pubJson.location?.timezone).toBe("Asia/Kolkata");
+    const proxyAddr = proxyServer.address() as AddressInfo;
+    const proxyUrl = `http://127.0.0.1:${proxyAddr.port}`;
+
+    try {
+      const pubRes = await originalFetch(`${proxyUrl}/api/locations/auto`, {
+        headers: { "X-Forwarded-For": "198.51.100.99, 103.21.244.10" },
+      });
+      expect(pubRes.status).toBe(200);
+      const pubJson = (await pubRes.json()) as {
+        detected: boolean;
+        location: { name: string; countryCode: string; timezone: string } | null;
+      };
+      expect(pubJson.detected).toBe(true);
+      expect(pubJson.location?.name).toBe("Mumbai");
+      expect(pubJson.location?.countryCode).toBe("IN");
+      expect(pubJson.location?.timezone).toBe("Asia/Kolkata");
+    } finally {
+      if (prevTrust === undefined) delete process.env.TRUST_PROXY;
+      else process.env.TRUST_PROXY = prevTrust;
+      await new Promise<void>((resolve) => {
+        proxyServer.close(() => resolve());
+      });
+    }
   });
 
   it("distinguishes upstream_error vs network_unavailable per provider (Open-Meteo vs OpenAQ) and serves /api/providers/status", async () => {

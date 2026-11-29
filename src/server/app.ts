@@ -54,11 +54,38 @@ const CartoTileParamsSchema = z.object({
   yFile: z.string().regex(/^(\d+)(@2x)?\.png$/),
 });
 
-function getClientIp(req: Request): string {
-  const fwd = req.headers["x-forwarded-for"];
-  if (typeof fwd === "string" && fwd.length > 0) {
-    return fwd.split(",")[0]?.trim() || "unknown";
+/**
+ * Resolves the trusted proxy setting from the deployment environment.
+ * On Render (`RENDER=true`) or when `TRUST_PROXY` is configured (e.g. `1`),
+ * Express's `trust proxy` is enabled for the verified ingress hop so `req.ip`
+ * reflects the real client IP appended by the reverse proxy rather than a
+ * shared proxy socket IP or an arbitrary client-spoofed header.
+ */
+function resolveTrustProxySetting(): number | boolean {
+  const raw = process.env.TRUST_PROXY?.trim();
+  if (raw) {
+    if (raw === "true") return 1;
+    if (raw === "false" || raw === "0") return false;
+    const hops = Number.parseInt(raw, 10);
+    if (Number.isFinite(hops) && hops > 0 && hops <= 5) return hops;
   }
+  if (process.env.RENDER === "true") {
+    return 1;
+  }
+  return false;
+}
+
+/**
+ * Returns the verified client address for both rate-limit keying and approximate
+ * geolocation (`/api/locations/auto`).
+ *
+ * - When `trust proxy` is disabled (default local/direct mode), `req.ip` equals
+ *   `req.socket.remoteAddress`, completely ignoring client-supplied `X-Forwarded-For`.
+ * - When `trust proxy` is enabled for verified ingress infrastructure (`RENDER=true`
+ *   or `TRUST_PROXY=1`), Express's `req.ip` extracts the rightmost trusted hop
+ *   appended by the reverse proxy rather than trusting the leftmost raw header.
+ */
+function getClientIp(req: Request): string {
   return req.ip || req.socket.remoteAddress || "unknown";
 }
 
@@ -101,17 +128,33 @@ function handleAiError(res: Response, err: unknown): void {
 
 /**
  * Creates the Express application with API routes, Zod validation,
- * sliding-window rate limits, and iframe-compatible security headers.
+ * sliding-window rate limits, and strict security headers.
+ *
+ * BreatheWise is a standalone application and must not be embedded in third-party
+ * iframes. frame-ancestors 'none' enforces this and X-Frame-Options provides a
+ * legacy fallback for browsers that do not support CSP Level 3.
  *
  * @returns Configured Express instance.
  */
 export function createApp(): Express {
   const app = express();
   app.disable("x-powered-by");
+  const trustProxy = resolveTrustProxySetting();
+  if (trustProxy !== false) {
+    app.set("trust proxy", trustProxy);
+  }
   app.use(express.json({ limit: "64kb" }));
 
   const isProd = process.env.NODE_ENV === "production";
   const scriptSrc = isProd ? "script-src 'self'" : "script-src 'self' 'unsafe-inline' 'unsafe-eval'";
+  const allowedFrameAncestors = (process.env.ALLOWED_FRAME_ANCESTORS ?? "")
+    .split(/\s+/)
+    .map((origin) => origin.trim())
+    .filter((origin) => origin === "'self'" || /^https:\/\/[a-z0-9.*-]+(?::\d+)?$/i.test(origin));
+  const frameAncestorsDirective =
+    allowedFrameAncestors.length > 0
+      ? `frame-ancestors 'self' ${allowedFrameAncestors.filter((o) => o !== "'self'").join(" ")}`.trim()
+      : "frame-ancestors 'none'";
 
   app.use((_req: Request, res: Response, next: NextFunction) => {
     res.setHeader("X-Content-Type-Options", "nosniff");
@@ -119,6 +162,11 @@ export function createApp(): Express {
     res.setHeader("X-Permitted-Cross-Domain-Policies", "none");
     res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
     res.setHeader("Permissions-Policy", "geolocation=(self), camera=(), microphone=()");
+    // Only send X-Frame-Options: DENY when frame-ancestors is 'none' so it never
+    // conflicts with explicitly allowlisted trusted iframe origins.
+    if (allowedFrameAncestors.length === 0) {
+      res.setHeader("X-Frame-Options", "DENY");
+    }
     res.setHeader(
       "Content-Security-Policy",
       [
@@ -128,6 +176,7 @@ export function createApp(): Express {
         "font-src 'self' data: https://fonts.gstatic.com",
         "img-src 'self' data: blob: https://*.tile.openstreetmap.org https://*.basemaps.cartocdn.com",
         "connect-src 'self' ws://localhost:* wss://localhost:* https://air-quality-api.open-meteo.com https://api.open-meteo.com https://geocoding-api.open-meteo.com https://nominatim.openstreetmap.org",
+        frameAncestorsDirective,
       ].join("; "),
     );
     next();

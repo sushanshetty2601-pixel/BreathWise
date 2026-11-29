@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { ExternalLink, X } from "lucide-react";
 import type { AirQualityBundle, ProviderStatusItem } from "../schemas/air-quality.ts";
 import { ProviderStatusPanel } from "./ProviderStatusPanel.tsx";
@@ -9,6 +10,8 @@ interface ProvenanceDrawerProps {
   fallbackProviderStatuses?: readonly ProviderStatusItem[];
 }
 
+const EMPTY_FALLBACK_STATUSES: readonly ProviderStatusItem[] = Object.freeze([]);
+
 /**
  * Dark Earth Observatory provenance drawer displaying per-provider health diagnostics,
  * upstream feeds, attribution obligations, and scientific guardrails.
@@ -17,8 +20,30 @@ export function ProvenanceDrawer({
   open,
   onClose,
   bundle,
-  fallbackProviderStatuses = [],
+  fallbackProviderStatuses = EMPTY_FALLBACK_STATUSES,
 }: ProvenanceDrawerProps) {
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (open) {
+      if (!dialog.open) {
+        dialog.showModal();
+      }
+    } else if (dialog.open) {
+      dialog.close();
+    }
+
+    const handleBackdropClick = (e: MouseEvent) => {
+      if (e.target === dialog) {
+        onClose();
+      }
+    };
+    dialog.addEventListener("click", handleBackdropClick);
+    return () => dialog.removeEventListener("click", handleBackdropClick);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const statuses =
@@ -27,11 +52,14 @@ export function ProvenanceDrawer({
       : fallbackProviderStatuses;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex justify-end bg-[#080F1B]/75 backdrop-blur-sm"
-      role="dialog"
-      aria-modal="true"
+    <dialog
+      ref={dialogRef}
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
       aria-labelledby="provenance-title"
+      className="fixed inset-0 z-50 m-0 p-0 max-w-none max-h-none w-full h-full bg-[#080F1B]/75 backdrop-blur-sm border-none backdrop:bg-transparent flex justify-end text-[#EDF4F8]"
     >
       <div className="w-full max-w-lg bg-[#0D1827] h-full border-l border-[#263A50] flex flex-col overflow-hidden text-[#EDF4F8]">
         <div className="flex items-center justify-between px-6 py-4 border-b border-[#263A50]">
@@ -97,9 +125,9 @@ export function ProvenanceDrawer({
                   </p>
                 ) : (
                   <ul className="space-y-3">
-                    {bundle.attributions.map((attr, idx) => (
+                    {bundle.attributions.map((attr) => (
                       <li
-                        key={`${attr.provider}-${idx}`}
+                        key={`${attr.provider}-${attr.license}-${attr.provenance}`}
                         className="p-3.5 rounded-lg border border-[#263A50] bg-[#122136] space-y-1.5"
                       >
                         <div className="flex items-center justify-between gap-2">
@@ -138,16 +166,24 @@ export function ProvenanceDrawer({
                   </li>
                   <li>
                     Atmospheric dispersion and thermal inversion assessments use pressure-level
-                    temperatures (925 / 850 hPa) and boundary layer height from Open-Meteo weather feeds.
+                    wind, planetary boundary layer height, and temperature lapse rates from
+                    Copernicus ECMWF / Open-Meteo.
+                  </li>
+                  <li>
+                    Cache invalidation enforces a strict 15-minute maximum lifetime to respect
+                    live observational fidelity and prevent stale sensor data from persisting.
                   </li>
                 </ul>
               </section>
             </>
           ) : (
-            <p className="text-[#A2B4C5]">No telemetry loaded yet for this session.</p>
+            <div className="p-4 rounded-lg border border-[#263A50] bg-[#122136] text-xs text-[#A2B4C5]">
+              No active air quality bundle loaded yet. Live provider telemetry will appear here once
+              fetched.
+            </div>
           )}
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }

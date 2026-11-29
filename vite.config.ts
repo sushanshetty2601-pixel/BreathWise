@@ -33,6 +33,34 @@ export default defineConfig(() => {
         '@': path.resolve(import.meta.dirname, '.'),
       },
     },
+    build: {
+      rolldownOptions: {
+        output: {
+          manualChunks(id) {
+            if (
+              id.includes('node_modules/redux') ||
+              id.includes('node_modules/@reduxjs') ||
+              id.includes('node_modules/react-redux') ||
+              id.includes('node_modules/reselect')
+            ) {
+              return 'vendor-redux';
+            }
+            if (id.includes('node_modules/recharts') || id.includes('node_modules/victory-vendor')) {
+              return 'vendor-recharts';
+            }
+            if (id.includes('node_modules/d3-')) {
+              return 'vendor-d3';
+            }
+            if (id.includes('node_modules/leaflet')) {
+              return 'vendor-leaflet';
+            }
+            if (id.includes('node_modules/motion')) {
+              return 'vendor-motion';
+            }
+          },
+        },
+      },
+    },
     server: {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modify—file watching is disabled to prevent flickering during agent edits.

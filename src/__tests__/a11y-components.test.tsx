@@ -10,7 +10,7 @@ import { GuidanceView } from "../pages/GuidanceView.tsx";
 import { ChoicesView } from "../pages/ChoicesView.tsx";
 import { CommunityView } from "../pages/CommunityView.tsx";
 import { SettingsView } from "../pages/SettingsView.tsx";
-import { buildStationPopupElement } from "../components/InteractiveMap.tsx";
+import { buildStationPopupElement } from "../lib/map-utils.ts";
 
 const MOCK_BUNDLE: AirQualityBundle = {
   location: CURATED_LOCATIONS[1]!, // New Delhi
@@ -305,6 +305,7 @@ describe("Earth Observatory WCAG 2.2 AA Accessibility & View Coverage", () => {
         expect(screen.getByRole("heading", { name: /7-Day Air Quality Forecast/i })).toBeInTheDocument();
         expect(screen.getByText(/Wed, Dec 2 · 79 µg\/m³/i)).toBeInTheDocument();
         expect(screen.getByText(/Sun, Nov 29 · 118 µg\/m³/i)).toBeInTheDocument();
+        await screen.findByText(/New Delhi air quality is Poor/i);
       }
 
       await expectAccessible(container);
@@ -430,6 +431,7 @@ describe("Earth Observatory WCAG 2.2 AA Accessibility & View Coverage", () => {
       />,
     );
     expect(screen.getByRole("heading", { name: /AI Guidance/i })).toBeInTheDocument();
+    await screen.findByText(/Elevated particulate matter across New Delhi today/i);
     await expectAccessible(guidanceRender.container);
     guidanceRender.unmount();
 

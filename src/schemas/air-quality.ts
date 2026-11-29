@@ -155,7 +155,7 @@ export const WinterSmogAnalysisSchema = z.object({
 });
 export type WinterSmogAnalysis = z.infer<typeof WinterSmogAnalysisSchema>;
 
-export const ProviderIdSchema = z.enum(["open_meteo", "openaq", "cpcb"]);
+export const ProviderIdSchema = z.enum(["open_meteo", "openaq", "cpcb", "google_aq"]);
 export type ProviderId = z.infer<typeof ProviderIdSchema>;
 
 export const ProviderHealthStateSchema = z.enum([
@@ -237,7 +237,7 @@ export const AiTelemetryContextSchema = z.object({
   indexStandardLabel: z.string().min(1).max(80),
   primaryAqi: z.number().nullable(),
   category: AqiCategorySchema,
-  primaryPollutant: z.string().nullable(),
+  primaryPollutant: z.string().max(40).nullable(),
   pm25: z.number().nullable(),
   pm10: z.number().nullable(),
   no2: z.number().nullable(),
@@ -246,15 +246,15 @@ export const AiTelemetryContextSchema = z.object({
   stalenessMinutes: z.number().min(0).optional(),
   dataState: DataStateSchema.optional().default("live"),
   sourceLabel: z.string().max(120).optional(),
-  stagnationRisk: z.string(),
-  inversionStatus: z.string(),
-  ventilationWindowLabel: z.string().nullable(),
+  stagnationRisk: z.string().max(80),
+  inversionStatus: z.string().max(80),
+  ventilationWindowLabel: z.string().max(120).nullable(),
   forecastAvailable: z.boolean().optional().default(false),
   provenance: DataProvenanceSchema,
 });
 export type AiTelemetryContext = z.infer<typeof AiTelemetryContextSchema>;
 
-export const GroundingModeSchema = z.enum(["telemetry"]);
+export const GroundingModeSchema = z.enum(["telemetry", "search", "maps"]);
 export type GroundingMode = z.infer<typeof GroundingModeSchema>;
 
 export const GroundingSourceSchema = z.object({

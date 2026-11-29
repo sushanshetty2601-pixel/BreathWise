@@ -1,91 +1,31 @@
-import { useMemo, useState } from "react";
-import {
-  CartesianGrid,
-  Line,
-  LineChart,
-  ReferenceLine,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
-import { TrendingUp } from "lucide-react";
+import { lazy, Suspense, useMemo, useState } from "react";
+import { Loader2, TrendingUp } from "lucide-react";
 import type { DailyForecastPoint } from "../schemas/air-quality.ts";
+import {
+  type PollutantKey,
+  SERIES_CONFIG,
+} from "./forecast-chart-types.ts";
+
+const LazyForecastChartInner = lazy(() => import("./ForecastChartInner.tsx"));
 
 interface PollutantForecastChartProps {
   dailyForecast: DailyForecastPoint[];
   cityName: string;
 }
 
-type PollutantKey = "pm25" | "pm10" | "no2" | "o3";
-
-interface SeriesMeta {
-  key: PollutantKey;
-  label: string;
-  stroke: string;
-  dashArray?: string;
-  who24h?: number;
-}
-
-const SERIES_CONFIG: readonly SeriesMeta[] = [
-  { key: "pm25", label: "PM2.5", stroke: "#45C6E8", who24h: 15 },
-  { key: "pm10", label: "PM10", stroke: "#F1AC51", who24h: 45 },
-  { key: "no2", label: "NO₂", stroke: "#29B99A", dashArray: "5 3", who24h: 25 },
-  { key: "o3", label: "O₃", stroke: "#C084FC", dashArray: "2 3", who24h: 100 },
-] as const;
-
-interface CustomTooltipPayloadItem {
-  dataKey?: string | number;
-  value?: number | null;
-  color?: string;
-  payload?: DailyForecastPoint;
-}
-
-interface CustomTooltipProps {
-  active?: boolean;
-  label?: string;
-  payload?: CustomTooltipPayloadItem[];
-}
-
-function ForecastTooltip({ active, label, payload }: CustomTooltipProps) {
-  if (!active || !payload || payload.length === 0) return null;
-  const point = payload[0]?.payload;
-
+function ChartFallback() {
   return (
-    <div className="rounded-lg border border-[#263A50] bg-[#080F1B]/95 px-3.5 py-2.5 text-xs shadow-lg">
-      <div className="font-semibold text-[#EDF4F8] mb-1.5">{label}</div>
-      <div className="space-y-1">
-        {payload.map((entry) => {
-          const meta = SERIES_CONFIG.find((s) => s.key === entry.dataKey);
-          if (!meta) return null;
-          return (
-            <div key={meta.key} className="flex items-center justify-between gap-4">
-              <span className="flex items-center gap-1.5 text-[#A2B4C5]">
-                <span
-                  aria-hidden="true"
-                  className="inline-block w-2.5 h-0.5 rounded-full"
-                  style={{ backgroundColor: meta.stroke }}
-                />
-                {meta.label}
-              </span>
-              <span className="font-mono-tabular font-medium text-[#EDF4F8]">
-                {typeof entry.value === "number" ? `${entry.value} µg/m³` : "—"}
-              </span>
-            </div>
-          );
-        })}
+    <div className="w-full h-[290px] flex items-center justify-center bg-[#080F1B]/60 rounded-xl border border-[#263A50]">
+      <div className="inline-flex items-center gap-2 text-xs text-[#9BB0C5]">
+        <Loader2 className="w-4 h-4 animate-spin text-[#45C6E8]" aria-hidden="true" />
+        <span>Loading forecast visualization...</span>
       </div>
-      {point && (
-        <div className="mt-2 pt-1.5 border-t border-[#263A50] text-[11px] text-[#9BB0C5] font-mono-tabular">
-          Based on {point.sampleHours} modelled {point.sampleHours === 1 ? "hour" : "hours"}
-        </div>
-      )}
     </div>
   );
 }
 
 /**
- * 7-day pollutant trend line chart powered by Recharts using Copernicus CAMS
+ * 7-day pollutant trend line chart powered by dynamically imported Recharts using Copernicus CAMS
  * daily mean forecasts for PM2.5, PM10, NO₂, and O₃.
  */
 export function PollutantForecastChart({
@@ -195,72 +135,13 @@ export function PollutantForecastChart({
             role="img"
             aria-label={`Line chart of forecasted daily average ${activeKeys.join(", ")} concentrations in micrograms per cubic meter across ${dailyForecast.length} days for ${cityName}`}
           >
-            <ResponsiveContainer
-              width="100%"
-              height={290}
-              initialDimension={{ width: 680, height: 290 }}
-            >
-              <LineChart
-                data={dailyForecast}
-                margin={{ top: 12, right: 16, left: 0, bottom: 4 }}
-              >
-                <CartesianGrid stroke="#1E3148" strokeDasharray="3 3" vertical={false} />
-                <XAxis
-                  dataKey="label"
-                  stroke="#9BB0C5"
-                  tick={{ fill: "#9BB0C5", fontSize: 12 }}
-                  tickLine={false}
-                  axisLine={{ stroke: "#263A50" }}
-                />
-                <YAxis
-                  stroke="#9BB0C5"
-                  tick={{ fill: "#9BB0C5", fontSize: 12 }}
-                  tickLine={false}
-                  axisLine={false}
-                  width={56}
-                  tickFormatter={(val: number) => `${val}`}
-                  label={{
-                    value: "µg/m³",
-                    angle: -90,
-                    position: "insideLeft",
-                    fill: "#9BB0C5",
-                    fontSize: 11,
-                  }}
-                />
-                <Tooltip content={<ForecastTooltip />} />
-                {visibleSeries.pm25 && (
-                  <ReferenceLine
-                    y={15}
-                    stroke="#45C6E8"
-                    strokeOpacity={0.35}
-                    strokeDasharray="4 4"
-                    label={{
-                      value: "WHO PM2.5 (15)",
-                      position: "insideTopRight",
-                      fill: "#9BB0C5",
-                      fontSize: 10,
-                    }}
-                  />
-                )}
-                {SERIES_CONFIG.map((series) =>
-                  visibleSeries[series.key] ? (
-                    <Line
-                      key={series.key}
-                      type="monotone"
-                      dataKey={series.key}
-                      name={series.label}
-                      stroke={series.stroke}
-                      strokeWidth={series.key === "pm25" ? 2.5 : 2}
-                      strokeDasharray={series.dashArray}
-                      dot={{ r: 3.5, fill: "#0D1827", strokeWidth: 2 }}
-                      activeDot={{ r: 5.5, strokeWidth: 2 }}
-                      connectNulls={false}
-                      isAnimationActive={false}
-                    />
-                  ) : null,
-                )}
-              </LineChart>
-            </ResponsiveContainer>
+            <Suspense fallback={<ChartFallback />}>
+              <LazyForecastChartInner
+                dailyForecast={dailyForecast}
+                visibleSeries={visibleSeries}
+                cityName={cityName}
+              />
+            </Suspense>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 border-t border-[#263A50] pt-4 text-xs">

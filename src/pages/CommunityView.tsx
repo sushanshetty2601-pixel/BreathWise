@@ -1,13 +1,21 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Building2, Check, Copy, School, Users } from "lucide-react";
 import type { AirQualityBundle } from "../schemas/air-quality.ts";
 import { AqiBadge } from "../components/AqiBadge.tsx";
+import {
+  type AudienceKey,
+  generateCommunityAdvisory,
+} from "../lib/community-advisory.ts";
 
 interface CommunityViewProps {
   bundle: AirQualityBundle | null;
 }
 
-type AudienceKey = "school" | "residential" | "workplace";
+const AUDIENCE_TABS = [
+  { id: "school", label: "Schools & Parents" },
+  { id: "residential", label: "Residential" },
+  { id: "workplace", label: "Workplaces" },
+] as const;
 
 /**
  * Data-Driven Community Advisory (`/community`).
@@ -18,69 +26,27 @@ export function CommunityView({ bundle }: CommunityViewProps) {
   const [audience, setAudience] = useState<AudienceKey>("school");
   const [copied, setCopied] = useState(false);
 
-  const city = bundle?.location.name ?? "Selected Location";
-  const hasReadings =
-    bundle !== null && bundle.dataState !== "no_data" && bundle.dataState !== "error";
-  const pm25 = bundle?.pollutants.find((p) => p.id === "pm25")?.value ?? null;
-  const sourceLabel =
-    bundle?.attributions[0]?.provider ??
-    (bundle?.provenance === "observed" ? "Verified Ground Network" : "Atmospheric Model");
-  const observedTime = bundle?.observedAtIso
-    ? new Date(bundle.observedAtIso).toLocaleString()
-    : "Unavailable";
+  const advisory = useMemo(
+    () => generateCommunityAdvisory(bundle, audience),
+    [bundle, audience],
+  );
 
-  const aqiText = hasReadings
-    ? bundle.primaryAqi !== null
-      ? `${bundle.primaryAqi} (${bundle.category})`
-      : `${bundle.category} (Partial pollutant readings only)`
-    : "No live readings currently available";
-
-  const highSmog =
-    hasReadings &&
-    (bundle.category === "Poor" ||
-      bundle.category === "Very Poor" ||
-      bundle.category === "Severe");
-
-  const ventWindow = bundle?.winterSmog.ventilationWindow?.label ?? null;
-
-  const schoolAction = !hasReadings
-    ? "Live local AQI is unavailable right now; verify nearby station feeds before scheduling heavy outdoor athletics."
-    : highSmog
-      ? "Shift intense physical education and prolonged outdoor assemblies indoors; enforce zero bus-idling in drop-off lanes."
-      : bundle.category === "Moderate"
-        ? "Allow normal outdoor play while offering indoor breaks for students with asthma or respiratory sensitivity."
-        : "Current atmospheric conditions support regular outdoor recess and sports.";
-
-  const residentialAction = !hasReadings
-    ? "No live local air index returned; avoid open-air leaf or waste burning as a precaution."
-    : highSmog
-      ? `Avoid outdoor leaf/garbage burning and dry sweeping; keep windows sealed until air improves${ventWindow ? ` (lower particulate forecast window: ${ventWindow})` : ""}.`
-      : `Good conditions for courtyard errands and routine airing${ventWindow ? `; lowest particulate window noted around ${ventWindow}` : ""}.`;
-
-  const workplaceAction = !hasReadings
-    ? "Readings temporarily unavailable; encourage carpooling or public transit where practical."
-    : highSmog
-      ? "Encourage Metro/rail transit or carpooling, approve flexible shifts where feasible, and advise fitted N95 masks for roadside staff."
-      : "Encourage transit, cycling, or carpool options to keep local corridor emissions low.";
-
-  const limitationNote = !hasReadings
-    ? "Limitation: Live provider feeds returned no current measurements for this coordinate."
-    : bundle.provenance === "modelled"
-      ? "Limitation: City-level reading comes from regional atmospheric modelling rather than a street-level ground monitor."
-      : bundle.dataState === "stale"
-        ? "Limitation: Latest ground observation is delayed (>90 min old)."
-        : "Note: Ground sensor conditions can vary near major traffic corridors.";
-
-  const draftText =
-    audience === "school"
-      ? `[BreatheWise School & Parent Advisory — ${city}]\nObserved Status: ${aqiText}${pm25 !== null ? ` · PM2.5 ${pm25} µg/m³` : ""}\nSource: ${sourceLabel} (${observedTime})\nGuidance: ${schoolAction}\n${limitationNote}`
-      : audience === "residential"
-        ? `[BreatheWise Neighborhood Notice — ${city}]\nObserved Status: ${aqiText}${pm25 !== null ? ` · PM2.5 ${pm25} µg/m³` : ""}\nSource: ${sourceLabel} (${observedTime})\nCommunity Action: ${residentialAction}\n${limitationNote}`
-        : `[BreatheWise Workplace & Commute Advisory — ${city}]\nObserved Status: ${aqiText}${pm25 !== null ? ` · PM2.5 ${pm25} µg/m³` : ""}\nSource: ${sourceLabel} (${observedTime})\nWorkplace Action: ${workplaceAction}\n${limitationNote}`;
+  const schoolSummary = useMemo(
+    () => generateCommunityAdvisory(bundle, "school").actionText,
+    [bundle],
+  );
+  const residentialSummary = useMemo(
+    () => generateCommunityAdvisory(bundle, "residential").actionText,
+    [bundle],
+  );
+  const workplaceSummary = useMemo(
+    () => generateCommunityAdvisory(bundle, "workplace").actionText,
+    [bundle],
+  );
 
   const handleCopy = async () => {
     try {
-      await navigator.clipboard.writeText(draftText);
+      await navigator.clipboard.writeText(advisory.draftText);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -101,7 +67,7 @@ export function CommunityView({ bundle }: CommunityViewProps) {
           </h1>
           <p className="text-sm text-[#A2B4C5] max-w-2xl">
             Prepare shareable, telemetry-grounded advisories for schools, residential neighborhoods,
-            and workplaces in {city}.
+            and workplaces in {advisory.city}.
           </p>
         </div>
 
@@ -119,11 +85,7 @@ export function CommunityView({ bundle }: CommunityViewProps) {
               Shareable Advisory Draft
             </h2>
             <div className="inline-flex rounded-lg border border-[#263A50] bg-[#0D1827] p-1 text-xs">
-              {[
-                { id: "school", label: "Schools & Parents" },
-                { id: "residential", label: "Residential" },
-                { id: "workplace", label: "Workplaces" },
-              ].map((tab) => (
+              {AUDIENCE_TABS.map((tab) => (
                 <button
                   key={tab.id}
                   type="button"
@@ -144,7 +106,7 @@ export function CommunityView({ bundle }: CommunityViewProps) {
             aria-label="Generated community advisory text"
             readOnly
             rows={7}
-            value={draftText}
+            value={advisory.draftText}
             className="w-full p-4 text-xs sm:text-sm font-mono-tabular rounded-xl border border-[#263A50] bg-[#080F1B] text-[#EDF4F8] leading-relaxed"
           />
 
@@ -161,7 +123,7 @@ export function CommunityView({ bundle }: CommunityViewProps) {
               )}
               <span>{copied ? "Copied to Clipboard" : "Copy Advisory Text"}</span>
             </button>
-            <span className="text-xs text-[#9BB0C5]">{limitationNote}</span>
+            <span className="text-xs text-[#9BB0C5]">{advisory.limitationNote}</span>
           </div>
         </section>
 
@@ -175,7 +137,7 @@ export function CommunityView({ bundle }: CommunityViewProps) {
               <School className="w-4 h-4" aria-hidden="true" />
               <span>Schools &amp; Parents</span>
             </div>
-            <p className="text-xs sm:text-sm text-[#A2B4C5] leading-relaxed">{schoolAction}</p>
+            <p className="text-xs sm:text-sm text-[#A2B4C5] leading-relaxed">{schoolSummary}</p>
           </div>
 
           <div className="rounded-xl border border-[#263A50] bg-[#0D1827] p-5 space-y-2">
@@ -183,7 +145,7 @@ export function CommunityView({ bundle }: CommunityViewProps) {
               <Users className="w-4 h-4" aria-hidden="true" />
               <span>Residential Communities</span>
             </div>
-            <p className="text-xs sm:text-sm text-[#A2B4C5] leading-relaxed">{residentialAction}</p>
+            <p className="text-xs sm:text-sm text-[#A2B4C5] leading-relaxed">{residentialSummary}</p>
           </div>
 
           <div className="rounded-xl border border-[#263A50] bg-[#0D1827] p-5 space-y-2">
@@ -191,7 +153,7 @@ export function CommunityView({ bundle }: CommunityViewProps) {
               <Building2 className="w-4 h-4" aria-hidden="true" />
               <span>Workplaces &amp; Transit</span>
             </div>
-            <p className="text-xs sm:text-sm text-[#A2B4C5] leading-relaxed">{workplaceAction}</p>
+            <p className="text-xs sm:text-sm text-[#A2B4C5] leading-relaxed">{workplaceSummary}</p>
           </div>
         </section>
       </div>

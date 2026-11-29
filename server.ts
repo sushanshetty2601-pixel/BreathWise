@@ -10,9 +10,11 @@ try {
 } catch {
   // ignore
 }
-if (!process.env.NODE_TLS_REJECT_UNAUTHORIZED && process.env.NODE_ENV !== "production") {
-  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
-}
+// TLS certificate validation must never be disabled in code.
+// If a development corporate proxy requires a custom CA certificate,
+// use: NODE_EXTRA_CA_CERTS=/path/to/ca-bundle.pem tsx server.ts
+// NODE_ENV should be set in the deployment environment (Render, Railway, etc.)
+// or via a cross-platform launcher script. Never override TLS here.
 
 const PORT = Number(process.env.PORT || 3000);
 

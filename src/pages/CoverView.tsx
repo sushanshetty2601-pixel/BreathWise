@@ -10,6 +10,171 @@ interface CoverViewProps {
   onNavigate: (route: PageRoute) => void;
 }
 
+function CoverLiveReadingBody({
+  bundle,
+  pm25,
+}: {
+  bundle: AirQualityBundle;
+  pm25: number | null;
+}) {
+  return (
+    <div className="flex items-baseline justify-between gap-4 border-t border-[#263A50] pt-4">
+      <div>
+        <div className="text-xs text-[#9BB0C5] mb-1">Current Composite Index</div>
+        <div className="font-mono-tabular text-4xl font-semibold text-[#EDF4F8]">
+          {bundle.primaryAqi !== null ? bundle.primaryAqi : "—"}
+        </div>
+      </div>
+      <div className="text-right space-y-1">
+        <div className="text-xs text-[#9BB0C5]">Fine Particulate (PM2.5)</div>
+        <div className="font-mono-tabular text-lg font-medium text-[#EDF4F8]">
+          {pm25 !== null ? `${pm25} µg/m³` : "Unavailable"}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function CoverAwaitingReadingBody({
+  effectiveDataState,
+  note,
+}: {
+  effectiveDataState: DataState;
+  note: string | null;
+}) {
+  return (
+    <div className="border-t border-[#263A50] pt-4 text-sm text-[#A2B4C5]">
+      {effectiveDataState === "loading"
+        ? "Connecting to verified air quality stations and atmospheric feeds..."
+        : note ?? "Live telemetry is temporarily unavailable for this location."}
+    </div>
+  );
+}
+
+function CoverAtmosphericCard({
+  location,
+  bundle,
+  effectiveDataState,
+  onNavigate,
+}: {
+  location: LocationResult;
+  bundle: AirQualityBundle | null;
+  effectiveDataState: DataState;
+  onNavigate: (route: PageRoute) => void;
+}) {
+  const activeCity = bundle?.location.name ?? location.name;
+  const activeCountry = bundle?.location.country ?? location.country;
+  const hasLiveReading =
+    bundle !== null && effectiveDataState !== "no_data" && effectiveDataState !== "error";
+  const pm25 = bundle?.pollutants.find((p) => p.id === "pm25")?.value ?? null;
+  const primaryProvider =
+    bundle?.attributions[0]?.provider ??
+    (bundle?.provenance === "observed" ? "Ground Monitoring Network" : "Atmospheric Model");
+
+  return (
+    <div className="rounded-xl border border-[#263A50] bg-[#080F1B]/80 backdrop-blur-md p-6 space-y-4">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 text-xs text-[#A2B4C5]">
+          <MapPin className="w-3.5 h-3.5 text-[#45C6E8]" aria-hidden="true" />
+          <span>
+            {activeCity}
+            {activeCountry ? `, ${activeCountry}` : ""}
+          </span>
+        </div>
+        {hasLiveReading ? (
+          <AqiBadge category={bundle.category} size="sm" />
+        ) : (
+          <span className="text-xs text-[#9BB0C5]">
+            {effectiveDataState === "loading" ? "Checking telemetry..." : "Awaiting readings"}
+          </span>
+        )}
+      </div>
+
+      {hasLiveReading ? (
+        <CoverLiveReadingBody bundle={bundle} pm25={pm25} />
+      ) : (
+        <CoverAwaitingReadingBody
+          effectiveDataState={effectiveDataState}
+          note={bundle?.aqiStatusNote ?? null}
+        />
+      )}
+
+      <div className="border-t border-[#263A50] pt-3 flex items-center justify-between gap-2 text-xs text-[#9BB0C5]">
+        <span>{hasLiveReading ? primaryProvider : "Verified multi-feed pipeline"}</span>
+        <button
+          type="button"
+          onClick={() => onNavigate("/guidance")}
+          className="text-[#45C6E8] hover:underline font-medium"
+        >
+          Daily AI Guidance &rarr;
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function CoverPillars() {
+  return (
+    <section aria-label="Observatory Capabilities" className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8 px-1">
+      <div className="space-y-2 border-t border-[#263A50] pt-5">
+        <div className="flex items-center gap-2 text-[#45C6E8] text-xs font-medium uppercase tracking-wider">
+          <Compass className="w-3.5 h-3.5" aria-hidden="true" />
+          <span>Verified Telemetry</span>
+        </div>
+        <h2 className="font-editorial text-xl font-medium text-[#EDF4F8]">
+          Honest Ground &amp; Model Data
+        </h2>
+        <p className="text-sm text-[#A2B4C5] leading-relaxed">
+          Combines official monitoring networks with regional atmospheric models, clearly separating
+          observed monitors from modelled city conditions.
+        </p>
+      </div>
+
+      <div className="space-y-2 border-t border-[#263A50] pt-5">
+        <div className="flex items-center gap-2 text-[#29B99A] text-xs font-medium uppercase tracking-wider">
+          <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
+          <span>Spatial Station Map</span>
+        </div>
+        <h2 className="font-editorial text-xl font-medium text-[#EDF4F8]">
+          Explore Real Sensors
+        </h2>
+        <p className="text-sm text-[#A2B4C5] leading-relaxed">
+          Inspect verified monitoring stations around any city worldwide across AQI, PM2.5, PM10,
+          nitrogen dioxide, and ozone layers.
+        </p>
+      </div>
+
+      <div className="space-y-2 border-t border-[#263A50] pt-5">
+        <div className="flex items-center gap-2 text-[#45C6E8] text-xs font-medium uppercase tracking-wider">
+          <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+          <span>Contextual AI Guidance</span>
+        </div>
+        <h2 className="font-editorial text-xl font-medium text-[#EDF4F8]">
+          Tailored Daily Decisions
+        </h2>
+        <p className="text-sm text-[#A2B4C5] leading-relaxed">
+          Dynamic recommendations for outdoor exertion, commute timing, ventilation, and sensitive
+          households grounded strictly in current readings.
+        </p>
+      </div>
+
+      <div className="space-y-2 border-t border-[#263A50] pt-5">
+        <div className="flex items-center gap-2 text-[#F1AC51] text-xs font-medium uppercase tracking-wider">
+          <Wind className="w-3.5 h-3.5" aria-hidden="true" />
+          <span>Actionable Alternatives</span>
+        </div>
+        <h2 className="font-editorial text-xl font-medium text-[#EDF4F8]">
+          Mobility &amp; Community Briefs
+        </h2>
+        <p className="text-sm text-[#A2B4C5] leading-relaxed">
+          Compare cleaner commute options for current conditions and share location-grounded
+          advisories with schools, neighborhoods, and workplaces.
+        </p>
+      </div>
+    </section>
+  );
+}
+
 /**
  * Editorial Earth Observatory entry view (`/`).
  * Combines a layered orbital Earth-horizon visual with live atmospheric context
@@ -21,24 +186,11 @@ export function CoverView({
   effectiveDataState,
   onNavigate,
 }: CoverViewProps) {
-  const activeCity = bundle?.location.name ?? location.name;
-  const activeCountry = bundle?.location.country ?? location.country;
-  const hasLiveReading =
-    bundle !== null && effectiveDataState !== "no_data" && effectiveDataState !== "error";
-  const pm25 = bundle?.pollutants.find((p) => p.id === "pm25")?.value ?? null;
-  const primaryProvider =
-    bundle?.attributions[0]?.provider ??
-    (bundle?.provenance === "observed" ? "Ground Monitoring Network" : "Atmospheric Model");
-
   return (
     <div className="space-y-12 pb-12">
       {/* Orbital Horizon Hero */}
       <section className="relative overflow-hidden rounded-2xl border border-[#263A50] bg-[#0D1827] px-6 py-12 sm:px-12 sm:py-16 lg:py-20">
-        {/* Atmospheric orbital horizon SVG & subtle deep-space radial illumination */}
-        <div
-          className="pointer-events-none absolute inset-0 overflow-hidden"
-          aria-hidden="true"
-        >
+        <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
           <div
             className="absolute -right-24 -top-24 h-[440px] w-[440px] rounded-full opacity-35 blur-3xl"
             style={{
@@ -64,7 +216,6 @@ export function CoverView({
                 <stop offset="100%" stopColor="#080F1B" stopOpacity="1" />
               </radialGradient>
             </defs>
-            {/* Subtle orbital meridian rings */}
             <ellipse
               cx="600"
               cy="690"
@@ -76,7 +227,6 @@ export function CoverView({
               strokeDasharray="4 8"
               opacity="0.6"
             />
-            {/* Glowing troposphere limb */}
             <ellipse
               cx="600"
               cy="730"
@@ -123,123 +273,19 @@ export function CoverView({
             </div>
           </div>
 
-          {/* Right Live Atmospheric Summary Column */}
           <div className="lg:col-span-5">
-            <div className="rounded-xl border border-[#263A50] bg-[#080F1B]/80 backdrop-blur-md p-6 space-y-4">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs text-[#A2B4C5]">
-                  <MapPin className="w-3.5 h-3.5 text-[#45C6E8]" aria-hidden="true" />
-                  <span>
-                    {activeCity}
-                    {activeCountry ? `, ${activeCountry}` : ""}
-                  </span>
-                </div>
-                {hasLiveReading ? (
-                  <AqiBadge category={bundle.category} size="sm" />
-                ) : (
-                  <span className="text-xs text-[#9BB0C5]">
-                    {effectiveDataState === "loading" ? "Checking telemetry..." : "Awaiting readings"}
-                  </span>
-                )}
-              </div>
-
-              {hasLiveReading ? (
-                <div className="flex items-baseline justify-between gap-4 border-t border-[#263A50] pt-4">
-                  <div>
-                    <div className="text-xs text-[#9BB0C5] mb-1">Current Composite Index</div>
-                    <div className="font-mono-tabular text-4xl font-semibold text-[#EDF4F8]">
-                      {bundle.primaryAqi !== null ? bundle.primaryAqi : "—"}
-                    </div>
-                  </div>
-                  <div className="text-right space-y-1">
-                    <div className="text-xs text-[#9BB0C5]">Fine Particulate (PM2.5)</div>
-                    <div className="font-mono-tabular text-lg font-medium text-[#EDF4F8]">
-                      {pm25 !== null ? `${pm25} µg/m³` : "Unavailable"}
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <div className="border-t border-[#263A50] pt-4 text-sm text-[#A2B4C5]">
-                  {effectiveDataState === "loading"
-                    ? "Connecting to verified air quality stations and atmospheric feeds..."
-                    : bundle?.aqiStatusNote ??
-                      "Live telemetry is temporarily unavailable for this location."}
-                </div>
-              )}
-
-              <div className="border-t border-[#263A50] pt-3 flex items-center justify-between gap-2 text-xs text-[#9BB0C5]">
-                <span>{hasLiveReading ? primaryProvider : "Verified multi-feed pipeline"}</span>
-                <button
-                  type="button"
-                  onClick={() => onNavigate("/guidance")}
-                  className="text-[#45C6E8] hover:underline font-medium"
-                >
-                  Daily AI Guidance &rarr;
-                </button>
-              </div>
-            </div>
+            <CoverAtmosphericCard
+              location={location}
+              bundle={bundle}
+              effectiveDataState={effectiveDataState}
+              onNavigate={onNavigate}
+            />
           </div>
         </div>
       </section>
 
-      {/* Editorial Pillars — Clean 4-column unboxed typographic bands */}
-      <section aria-label="Observatory Capabilities" className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8 px-1">
-        <div className="space-y-2 border-t border-[#263A50] pt-5">
-          <div className="flex items-center gap-2 text-[#45C6E8] text-xs font-medium uppercase tracking-wider">
-            <Compass className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Verified Telemetry</span>
-          </div>
-          <h2 className="font-editorial text-xl font-medium text-[#EDF4F8]">
-            Honest Ground &amp; Model Data
-          </h2>
-          <p className="text-sm text-[#A2B4C5] leading-relaxed">
-            Combines official monitoring networks with regional atmospheric models, clearly separating
-            observed monitors from modelled city conditions.
-          </p>
-        </div>
-
-        <div className="space-y-2 border-t border-[#263A50] pt-5">
-          <div className="flex items-center gap-2 text-[#29B99A] text-xs font-medium uppercase tracking-wider">
-            <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Spatial Station Map</span>
-          </div>
-          <h2 className="font-editorial text-xl font-medium text-[#EDF4F8]">
-            Explore Real Sensors
-          </h2>
-          <p className="text-sm text-[#A2B4C5] leading-relaxed">
-            Inspect verified monitoring stations around any city worldwide across AQI, PM2.5, PM10,
-            nitrogen dioxide, and ozone layers.
-          </p>
-        </div>
-
-        <div className="space-y-2 border-t border-[#263A50] pt-5">
-          <div className="flex items-center gap-2 text-[#45C6E8] text-xs font-medium uppercase tracking-wider">
-            <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Contextual AI Guidance</span>
-          </div>
-          <h2 className="font-editorial text-xl font-medium text-[#EDF4F8]">
-            Tailored Daily Decisions
-          </h2>
-          <p className="text-sm text-[#A2B4C5] leading-relaxed">
-            Dynamic recommendations for outdoor exertion, commute timing, ventilation, and sensitive
-            households grounded strictly in current readings.
-          </p>
-        </div>
-
-        <div className="space-y-2 border-t border-[#263A50] pt-5">
-          <div className="flex items-center gap-2 text-[#F1AC51] text-xs font-medium uppercase tracking-wider">
-            <Wind className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Actionable Alternatives</span>
-          </div>
-          <h2 className="font-editorial text-xl font-medium text-[#EDF4F8]">
-            Mobility &amp; Community Briefs
-          </h2>
-          <p className="text-sm text-[#A2B4C5] leading-relaxed">
-            Compare cleaner commute options for current conditions and share location-grounded
-            advisories with schools, neighborhoods, and workplaces.
-          </p>
-        </div>
-      </section>
+      {/* Editorial Pillars */}
+      <CoverPillars />
     </div>
   );
 }

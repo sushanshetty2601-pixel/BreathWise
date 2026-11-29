@@ -48,6 +48,51 @@ function StatusBadge({ status, httpStatus }: { status: ProviderStatusItem["statu
   }
 }
 
+function HeaderStatusBadge({
+  errorKind,
+  failingCount,
+}: {
+  errorKind: ApiErrorType | null;
+  failingCount: number;
+}) {
+  if (errorKind === "network_unavailable") {
+    return (
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border border-[#EF6268]/50 bg-[#EF6268]/15 text-[#FCA5A9]">
+        <WifiOff className="w-3.5 h-3.5" aria-hidden="true" />
+        <span>Network Unavailable</span>
+      </span>
+    );
+  }
+  if (errorKind) {
+    return (
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border border-[#F1AC51]/50 bg-[#F1AC51]/15 text-[#F8CC8E]">
+        <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
+        <span>Upstream Provider Error</span>
+      </span>
+    );
+  }
+  if (failingCount > 0) {
+    return (
+      <span className="text-xs text-[#F8CC8E] font-medium">
+        {failingCount} {failingCount === 1 ? "provider" : "providers"} degraded
+      </span>
+    );
+  }
+  return <span className="text-xs text-[#6EE7CB] font-medium">All active feeds checked</span>;
+}
+
+function ProviderCard({ provider }: { provider: ProviderStatusItem }) {
+  return (
+    <li className="rounded-lg border border-[#263A50] bg-[#122136] p-3.5 space-y-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-semibold text-[#EDF4F8]">{provider.name}</span>
+        <StatusBadge status={provider.status} httpStatus={provider.httpStatus} />
+      </div>
+      <p className="text-xs text-[#A2B4C5] leading-relaxed">{provider.detail}</p>
+    </li>
+  );
+}
+
 /**
  * Provider Status dashboard distinguishing network unreachability from upstream
  * provider failures (Open-Meteo CAMS, OpenAQ v3, CPCB, and optional Google Air Quality).
@@ -58,9 +103,9 @@ export function ProviderStatusPanel({
   errorMessage = null,
   compact = false,
 }: ProviderStatusPanelProps) {
-  const failing = providers.filter(
+  const failingCount = providers.filter(
     (p) => p.status === "network_unavailable" || p.status === "upstream_error",
-  );
+  ).length;
 
   return (
     <section
@@ -77,32 +122,7 @@ export function ProviderStatusPanel({
           </p>
         </div>
 
-        {errorKind ? (
-          <span
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border ${
-              errorKind === "network_unavailable"
-                ? "border-[#EF6268]/50 bg-[#EF6268]/15 text-[#FCA5A9]"
-                : "border-[#F1AC51]/50 bg-[#F1AC51]/15 text-[#F8CC8E]"
-            }`}
-          >
-            {errorKind === "network_unavailable" ? (
-              <WifiOff className="w-3.5 h-3.5" aria-hidden="true" />
-            ) : (
-              <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
-            )}
-            <span>
-              {errorKind === "network_unavailable"
-                ? "Network Unavailable"
-                : "Upstream Provider Error"}
-            </span>
-          </span>
-        ) : failing.length > 0 ? (
-          <span className="text-xs text-[#F8CC8E] font-medium">
-            {failing.length} {failing.length === 1 ? "provider" : "providers"} degraded
-          </span>
-        ) : (
-          <span className="text-xs text-[#6EE7CB] font-medium">All active feeds checked</span>
-        )}
+        <HeaderStatusBadge errorKind={errorKind} failingCount={failingCount} />
       </div>
 
       {errorMessage && (
@@ -120,16 +140,7 @@ export function ProviderStatusPanel({
       ) : (
         <ul className={`grid grid-cols-1 ${compact ? "" : "md:grid-cols-2"} gap-3`}>
           {providers.map((provider) => (
-            <li
-              key={provider.id}
-              className="rounded-lg border border-[#263A50] bg-[#122136] p-3.5 space-y-1.5"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-[#EDF4F8]">{provider.name}</span>
-                <StatusBadge status={provider.status} httpStatus={provider.httpStatus} />
-              </div>
-              <p className="text-xs text-[#A2B4C5] leading-relaxed">{provider.detail}</p>
-            </li>
+            <ProviderCard key={provider.id} provider={provider} />
           ))}
         </ul>
       )}
