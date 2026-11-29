@@ -89,7 +89,7 @@ export function CommunityView({ bundle }: CommunityViewProps) {
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => setAudience(tab.id as AudienceKey)}
+                  onClick={() => setAudience(tab.id)}
                   className={`px-3 py-1.5 rounded-md font-medium transition-colors ${
                     audience === tab.id
                       ? "bg-[#182A3F] text-[#EDF4F8] border border-[#263A50]"

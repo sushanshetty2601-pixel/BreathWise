@@ -4,6 +4,9 @@ import { type PollutantKey, SERIES_CONFIG } from "./forecast-chart-types.ts";
 
 export type { PollutantKey };
 
+// Use type import for dynamic recharts import to satisfy consistent-type-imports rule.
+// The module is loaded lazily via import() in useEffect below.
+// eslint-disable-next-line @typescript-eslint/consistent-type-imports
 type RechartsModule = typeof import("recharts");
 
 interface CustomTooltipPayloadItem {

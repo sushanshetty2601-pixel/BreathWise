@@ -21,6 +21,32 @@ import {
   generateOverviewBriefing,
 } from "./ai-advisor.ts";
 
+// ---------------------------------------------------------------------------
+// Rate-limit configuration constants
+// Window durations match the sliding-window buckets in rate-limit.ts.
+// ---------------------------------------------------------------------------
+
+/** Sliding-window duration for all rate-limit buckets (60 seconds). */
+const RATE_WINDOW_MS = 60_000;
+
+/** Max location-search requests per IP per window. */
+const RL_LOCATION_SEARCH = 60;
+/** Max reverse-geocode requests per IP per window. */
+const RL_REVERSE_GEO = 40;
+/** Max auto-detect requests per IP per window. */
+const RL_AUTO_DETECT = 30;
+/** Max map-tile requests per IP per window. */
+const RL_TILES = 360;
+/** Max AQI requests per IP per window. */
+const RL_AQI = 45;
+/** Max AI briefing requests per IP per window (shared by /briefing and /guidance). */
+const RL_AI_BRIEFING = 20;
+/** Max AI ask requests per IP per window. */
+const RL_AI_ASK = 15;
+
+/** Upstream tile-fetch abort timeout in milliseconds. */
+const CARTO_FETCH_TIMEOUT_MS = 6_000;
+
 const LocationSearchQuerySchema = z.object({
   q: z.string().max(120).optional().default(""),
 });
@@ -194,7 +220,7 @@ export function createApp(): Express {
     }
 
     const ip = getClientIp(req);
-    const limit = checkRateLimit(`loc:${ip}`, 60, 60_000);
+    const limit = checkRateLimit(`loc:${ip}`, RL_LOCATION_SEARCH, RATE_WINDOW_MS);
     if (!limit.allowed) {
       res.setHeader("Retry-After", String(limit.retryAfterSeconds));
       res.status(429).json({ error: "Too many location search requests. Please wait briefly." });
@@ -213,7 +239,7 @@ export function createApp(): Express {
     }
 
     const ip = getClientIp(req);
-    const limit = checkRateLimit(`rev:${ip}`, 40, 60_000);
+    const limit = checkRateLimit(`rev:${ip}`, RL_REVERSE_GEO, RATE_WINDOW_MS);
     if (!limit.allowed) {
       res.setHeader("Retry-After", String(limit.retryAfterSeconds));
       res.status(429).json({ error: "Rate limit exceeded for coordinate resolution." });
@@ -226,7 +252,7 @@ export function createApp(): Express {
 
   app.get("/api/locations/auto", async (req: Request, res: Response) => {
     const ip = getClientIp(req);
-    const limit = checkRateLimit(`auto:${ip}`, 30, 60_000);
+    const limit = checkRateLimit(`auto:${ip}`, RL_AUTO_DETECT, RATE_WINDOW_MS);
     if (!limit.allowed) {
       res.setHeader("Retry-After", String(limit.retryAfterSeconds));
       res.status(429).json({ error: "Rate limit exceeded for automatic location detection." });
@@ -268,7 +294,7 @@ export function createApp(): Express {
     }
 
     const ip = getClientIp(req);
-    const limit = checkRateLimit(`tile:${ip}`, 360, 60_000);
+    const limit = checkRateLimit(`tile:${ip}`, RL_TILES, RATE_WINDOW_MS);
     if (!limit.allowed) {
       res.setHeader("Retry-After", String(limit.retryAfterSeconds));
       res.status(429).json({ error: "Too many tile requests. Please pause briefly." });
@@ -286,7 +312,7 @@ export function createApp(): Express {
     const upstreamUrl = `https://${sub}.basemaps.cartocdn.com/rastertiles/dark_all/${zoom}/${x}/${y}${retina}.png?key=${encodeURIComponent(cartoKey)}`;
 
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 6000);
+    const timer = setTimeout(() => controller.abort(), CARTO_FETCH_TIMEOUT_MS);
 
     try {
       const upstream = await fetch(upstreamUrl, { signal: controller.signal });
@@ -325,7 +351,7 @@ export function createApp(): Express {
     }
 
     const ip = getClientIp(req);
-    const limit = checkRateLimit(`aqi:${ip}`, 45, 60_000);
+    const limit = checkRateLimit(`aqi:${ip}`, RL_AQI, RATE_WINDOW_MS);
     if (!limit.allowed) {
       res.setHeader("Retry-After", String(limit.retryAfterSeconds));
       res.status(429).json({
@@ -367,7 +393,7 @@ export function createApp(): Express {
     }
 
     const ip = getClientIp(req);
-    const limit = checkRateLimit(`thermal:${ip}`, 45, 60_000);
+    const limit = checkRateLimit(`thermal:${ip}`, RL_AQI, RATE_WINDOW_MS);
     if (!limit.allowed) {
       res.setHeader("Retry-After", String(limit.retryAfterSeconds));
       res.status(429).json({
@@ -405,7 +431,7 @@ export function createApp(): Express {
     }
 
     const ip = getClientIp(req);
-    const limit = checkRateLimit(`ai:${ip}`, 20, 60_000);
+    const limit = checkRateLimit(`ai:${ip}`, RL_AI_BRIEFING, RATE_WINDOW_MS);
     if (!limit.allowed) {
       res.setHeader("Retry-After", String(limit.retryAfterSeconds));
       res.status(429).json({ error: "Too many AI briefing requests. Please wait a minute." });
@@ -428,7 +454,7 @@ export function createApp(): Express {
     }
 
     const ip = getClientIp(req);
-    const limit = checkRateLimit(`ai:${ip}`, 20, 60_000);
+    const limit = checkRateLimit(`ai:${ip}`, RL_AI_BRIEFING, RATE_WINDOW_MS);
     if (!limit.allowed) {
       res.setHeader("Retry-After", String(limit.retryAfterSeconds));
       res.status(429).json({ error: "Too many guidance requests. Please wait a minute." });
@@ -451,7 +477,7 @@ export function createApp(): Express {
     }
 
     const ip = getClientIp(req);
-    const limit = checkRateLimit(`ai:${ip}`, 15, 60_000);
+    const limit = checkRateLimit(`ai:${ip}`, RL_AI_ASK, RATE_WINDOW_MS);
     if (!limit.allowed) {
       res.setHeader("Retry-After", String(limit.retryAfterSeconds));
       res.status(429).json({ error: "Too many advisor requests. Please wait a minute." });

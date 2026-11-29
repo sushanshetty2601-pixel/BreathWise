@@ -37,6 +37,8 @@ let lastKnownProviderStatuses: ProviderStatusItem[] = [];
 
 /**
  * Returns the most recent upstream provider health statuses observed by the server.
+ *
+ * @returns Array of provider status records with diagnostic latency and health states.
  */
 export function getLastKnownProviderStatuses(): ProviderStatusItem[] {
   return [...lastKnownProviderStatuses];
@@ -44,6 +46,11 @@ export function getLastKnownProviderStatuses(): ProviderStatusItem[] {
 
 /**
  * Classifies thrown fetch errors into network connectivity failure vs upstream provider error.
+ *
+ * @param err - Thrown error or rejection value.
+ * @param providerId - Stable provider identifier (e.g., 'open_meteo', 'openaq').
+ * @param providerName - Human-readable provider name for logging and display.
+ * @returns Structured ProviderStatusItem with status classification and timestamp.
  */
 export function classifyFetchException(
   err: unknown,
@@ -1178,6 +1185,10 @@ async function fetchGoogleAirQuality(
 /**
  * Fetches normalized air quality, verified monitoring stations, dispersion telemetry,
  * and granular per-provider health diagnostics. Never generates fake stations or fake readings.
+ *
+ * @param location - Target coordinates, name, and administrative region.
+ * @param mode - 'live' for real atmospheric provider telemetry, 'demo' for synthetic demonstration.
+ * @returns Fully resolved AirQualityBundle adhering to AirQualityBundleSchema.
  */
 export async function fetchAirQualityBundle(
   location: LocationResult,
@@ -1422,6 +1433,9 @@ const REGIONAL_BENCHMARK_CITIES: readonly {
 /**
  * Fetches live multi-point Copernicus CAMS thermal heatmap points across the active region (7x7 grid)
  * plus regional and local sector comparison points showing which places currently have lower vs higher AQI.
+ *
+ * @param location - Active geographic center for the 7x7 spatial dispersion grid.
+ * @returns ThermalMapResponse containing grid coordinates, AQI values, and sorted comparison places.
  */
 export async function fetchThermalMapData(location: LocationResult): Promise<ThermalMapResponse> {
   const cacheKey = `thermal:${location.latitude.toFixed(2)},${location.longitude.toFixed(2)},${location.countryCode}`;

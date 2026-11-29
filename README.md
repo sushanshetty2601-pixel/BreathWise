@@ -216,9 +216,9 @@ BreatheWise uses `@google/genai` (`gemini-4-hydrogen`) exclusively on the backen
 
 | Command | Purpose |
 | :--- | :--- |
-| `npm test` | Runs the complete Vitest suite (`domain.test.ts`, `api-routes.test.ts`, `ai-advisor.test.ts`, `security.test.ts`, `a11y-components.test.tsx`) |
+| `npm test` | Runs the complete Vitest suite (80 tests across `domain.test.ts`, `api-routes.test.ts`, `ai-advisor.test.ts`, `security.test.ts`, `a11y-components.test.tsx`, `coverage-gaps.test.ts`, `hooks.test.ts`) |
 | `npm run typecheck` | Runs strict TypeScript compiler check (`tsc --noEmit`) |
-| `npm run lint` | Runs `tsc --noEmit` |
+| `npm run lint` | Runs ESLint 9 type-aware linter on all source files (`eslint src`) |
 
 All AI and external provider tests use local mocks (`vi.mock` / `globalThis.fetch` stubs) and consume zero paid API credits.
 
@@ -258,4 +258,4 @@ $env:NODE_ENV="production"; npm start
 - **Redis-Backed Store**: Shared Redis cache and distributed rate limiter for multi-instance deployments.
 - **Progressive Web App (PWA) / Offline Cache**: Service-worker caching for last-viewed telemetry and indoor calculators.
 - **Historical Trend Storage**: Optional time-series storage for multi-week city pollution comparisons.
-- **Automated ESLint + E2E Playwright Suite**: Add dedicated ESLint ruleset and browser-level end-to-end tests in CI.
+- **E2E Playwright Suite**: Add browser-level end-to-end regression tests in CI pipeline.

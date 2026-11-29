@@ -34,6 +34,7 @@ export default defineConfig(() => {
       },
     },
     build: {
+      chunkSizeWarningLimit: 800,
       rolldownOptions: {
         output: {
           manualChunks(id) {
@@ -45,7 +46,10 @@ export default defineConfig(() => {
             ) {
               return 'vendor-redux';
             }
-            if (id.includes('node_modules/recharts') || id.includes('node_modules/victory-vendor')) {
+            if (id.includes('node_modules/victory-vendor')) {
+              return 'vendor-victory';
+            }
+            if (id.includes('node_modules/recharts')) {
               return 'vendor-recharts';
             }
             if (id.includes('node_modules/d3-')) {

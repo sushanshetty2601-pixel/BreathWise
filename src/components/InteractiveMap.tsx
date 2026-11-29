@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import L from "leaflet";
+import type L from "leaflet";
 import { Loader2 } from "lucide-react";
 import type {
   LocationResult,
