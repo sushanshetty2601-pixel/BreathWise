@@ -1,6 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import {
-  Compass,
   Database,
   Globe,
   MapPin,
@@ -10,21 +9,11 @@ import {
   X,
 } from "lucide-react";
 import type { AirQualityBundle, LocationResult } from "../schemas/air-quality.ts";
-import {
-  fetchAutoDetectedLocation,
-  fetchLocationSearch,
-  fetchReverseLocation,
-} from "../lib/api-client.ts";
+import { useLocationPicker } from "../hooks/useLocationPicker.ts";
 import { LocationSearchDialog } from "./LocationSearchDialog.tsx";
+import { MobileNavDrawer, type PageRoute } from "./MobileNavDrawer.tsx";
 
-export type PageRoute =
-  | "/"
-  | "/overview"
-  | "/map"
-  | "/guidance"
-  | "/choices"
-  | "/community"
-  | "/settings";
+export type { PageRoute };
 
 const PRIMARY_NAV_ITEMS: readonly { route: PageRoute; label: string }[] = [
   { route: "/overview", label: "Overview" },
@@ -60,103 +49,18 @@ export function TopNav({
   onRefresh,
   onOpenProvenance,
 }: TopNavProps) {
-  const [searchOpen, setSearchOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const [results, setResults] = useState<LocationResult[]>([]);
-  const [searching, setSearching] = useState(false);
-  const [geoMessage, setGeoMessage] = useState<string | null>(null);
-  const pickerRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    const onPointerDown = (e: MouseEvent) => {
-      if (pickerRef.current && !pickerRef.current.contains(e.target as Node)) {
-        setSearchOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", onPointerDown);
-    return () => document.removeEventListener("mousedown", onPointerDown);
-  }, []);
-
-  useEffect(() => {
-    const trimmed = query.trim();
-    if (trimmed.length < 2) {
-      setResults([]);
-      setSearching(false);
-      return;
-    }
-
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => {
-      setSearching(true);
-      fetchLocationSearch(trimmed, controller.signal)
-        .then((items) => {
-          setResults(items);
-          setSearching(false);
-        })
-        .catch((err) => {
-          if ((err as Error).name !== "AbortError") {
-            setResults([]);
-            setSearching(false);
-          }
-        });
-    }, 300);
-
-    return () => {
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, [query]);
-
-  const fallbackToNetworkLocation = async (gpsErrorCode?: number) => {
-    try {
-      const auto = await fetchAutoDetectedLocation();
-      if (auto.detected && auto.location) {
-        onSelectLocation(auto.location);
-        setGeoMessage(
-          `Exact browser GPS was unavailable; detected approximate city (${auto.location.name}) from your network.`,
-        );
-        return;
-      }
-    } catch {
-      // Ignore network lookup errors and report actionable GPS guidance
-    }
-
-    if (gpsErrorCode === 1) {
-      setGeoMessage(
-        "Browser or preview frame blocked GPS access. Enable Location in your browser site settings or search your city below.",
-      );
-    } else if (gpsErrorCode === 3) {
-      setGeoMessage("Location request timed out. Retry or search your city below.");
-    } else {
-      setGeoMessage("Device GPS is unavailable here. Search or choose a city below.");
-    }
-  };
-
-  const handleUseMyLocation = () => {
-    setGeoMessage("Detecting location...");
-    if (!("geolocation" in navigator)) {
-      void fallbackToNetworkLocation();
-      return;
-    }
-
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        try {
-          const resolved = await fetchReverseLocation(pos.coords.latitude, pos.coords.longitude);
-          onSelectLocation(resolved);
-          setGeoMessage(null);
-          setSearchOpen(false);
-        } catch {
-          void fallbackToNetworkLocation();
-        }
-      },
-      (err) => {
-        void fallbackToNetworkLocation(err.code);
-      },
-      { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 },
-    );
-  };
+  const {
+    searchOpen,
+    setSearchOpen,
+    query,
+    setQuery,
+    results,
+    searching,
+    geoMessage,
+    pickerRef,
+    handleUseMyLocation,
+  } = useLocationPicker({ onSelectLocation });
 
   const displayCity = bundle?.location.name ?? location.name;
   const displayRegion = bundle?.location.admin1 || bundle?.location.country || location.country;
@@ -288,59 +192,14 @@ export function TopNav({
         </div>
       </div>
 
-      {/* Mobile Navigation Drawer */}
-      {mobileMenuOpen && (
-        <nav
-          aria-label="Mobile Navigation"
-          className="lg:hidden border-t border-[#263A50] bg-[#0D1827] px-4 py-3 space-y-1.5"
-        >
-          {PRIMARY_NAV_ITEMS.map((item) => {
-            const active = currentRoute === item.route;
-            return (
-              <button
-                key={item.route}
-                type="button"
-                onClick={() => {
-                  onNavigate(item.route);
-                  setMobileMenuOpen(false);
-                }}
-                aria-current={active ? "page" : undefined}
-                className={`w-full text-left px-3 py-2 rounded-md text-sm font-medium transition-colors ${
-                  active
-                    ? "bg-[#182A3F] text-[#EDF4F8] border border-[#263A50]"
-                    : "text-[#A2B4C5] hover:bg-[#122136] hover:text-[#EDF4F8]"
-                }`}
-              >
-                {item.label}
-              </button>
-            );
-          })}
-          <div className="pt-2 border-t border-[#263A50] flex items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                onOpenProvenance();
-                setMobileMenuOpen(false);
-              }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[#263A50] bg-[#122136] text-xs text-[#A2B4C5]"
-            >
-              <Compass className="w-3.5 h-3.5 text-[#45C6E8]" aria-hidden="true" />
-              Data Sources & Methodology
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                onNavigate("/settings");
-                setMobileMenuOpen(false);
-              }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[#263A50] bg-[#122136] text-xs text-[#A2B4C5]"
-            >
-              <Settings className="w-3.5 h-3.5" aria-hidden="true" />
-              Settings
-            </button>
-          </div>
-        </nav>
-      )}
+      <MobileNavDrawer
+        open={mobileMenuOpen}
+        currentRoute={currentRoute}
+        navItems={PRIMARY_NAV_ITEMS}
+        onNavigate={onNavigate}
+        onOpenProvenance={onOpenProvenance}
+        onClose={() => setMobileMenuOpen(false)}
+      />
     </header>
   );
 }

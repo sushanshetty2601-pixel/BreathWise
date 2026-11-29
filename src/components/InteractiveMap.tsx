@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type L from "leaflet";
 import { Loader2 } from "lucide-react";
 import type {
@@ -138,26 +138,31 @@ export function InteractiveMap({
   const [tileNotice, setTileNotice] = useState<string | null>(null);
   const [tilesLoading, setTilesLoading] = useState(true);
 
-  const drawThermalCanvas = () => {
+  const initPropsRef = useRef({ location, compact, onCoordinateInspect });
+
+  const drawThermalCanvas = useCallback(() => {
     const map = mapRef.current;
     const canvas = thermalCanvasRef.current;
     if (!map || !canvas) return;
     drawThermalPlumeCanvas(map, canvas, thermalStateRef.current);
-  };
+  }, []);
 
   useEffect(() => {
     const el = containerRef.current;
     if (!el || mapRef.current) return;
 
+    const { location: initLocation, compact: initCompact, onCoordinateInspect: initInspect } =
+      initPropsRef.current;
+
     const instance = createLeafletMapInstance({
       container: el,
-      location,
-      compact,
+      location: initLocation,
+      compact: initCompact,
       onLoading: () => setTilesLoading(true),
       onLoad: () => setTilesLoading(false),
       onTileNotice: setTileNotice,
       onMoveZoom: drawThermalCanvas,
-      onCoordinateInspect,
+      onCoordinateInspect: initInspect,
     });
 
     if (!instance.map || !instance.group) {
@@ -172,9 +177,7 @@ export function InteractiveMap({
       mapRef.current = null;
       layerGroupRef.current = null;
     };
-    // Initialize once; view and layers synchronize below
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [drawThermalCanvas]);
 
   useEffect(() => {
     thermalStateRef.current = {
@@ -183,7 +186,7 @@ export function InteractiveMap({
       enabled: showThermal,
     };
     drawThermalCanvas();
-  }, [thermalPoints, activeLayer, showThermal]);
+  }, [thermalPoints, activeLayer, showThermal, drawThermalCanvas]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -216,6 +219,7 @@ export function InteractiveMap({
     compact,
     onSelectStation,
     onSelectComparisonPlace,
+    drawThermalCanvas,
   ]);
 
   const showPlaceholder = tilesLoading || isDataLoading;
